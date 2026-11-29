@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "Biquad.h"
 
 //==============================================================================
 class AudioPluginAudioProcessor final : public juce::AudioProcessor
@@ -42,7 +43,15 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    // CUSTOM ADDITIONS:
+    juce::AudioProcessorValueTreeState parameters;
 private:
+    // CUSTOM ADDITIONS:
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    double currentSampleRate = 44100.0;
+    Biquad filters[2];
+
+
     //==============================================================================
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginAudioProcessor)
 };

@@ -11,11 +11,38 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                      #endif
                        )
+    , parameters(*this, nullptr, "Parameters", createParameterLayout())
 {
 }
 
 AudioPluginAudioProcessor::~AudioPluginAudioProcessor()
 {
+}
+
+// Custom additions
+juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::createParameterLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "form", 1 }, "Filter form",
+        juce::StringArray{ "Direct form I", "Transposed direct form II" }, 0));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "design", 1 }, "Filter design",
+        juce::StringArray{ "Cookbook", "Matched" }, 0));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ "frequency", 1 }, "Frequency",
+        juce::NormalisableRange<float>(20.0f, 20000.0f, 0.0f, 0.25f), 1000.0f));
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ "gain", 1 }, "Gain",
+        juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f, 1.0f), 0.0f));
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ "q", 1 }, "Q",
+        juce::NormalisableRange<float>(0.1f, 10.0f, 0.0f, 0.3f), 1.0f));
+
+    return layout;
 }
 
 //==============================================================================
@@ -88,7 +115,11 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
 {
     // Use this method as the place to do any pre-playback
     // initialisation that you need..
-    juce::ignoreUnused (sampleRate, samplesPerBlock);
+    juce::ignoreUnused(samplesPerBlock);
+    currentSampleRate = sampleRate;
+
+    for (auto& filter : filters)
+        filter.reset();
 }
 
 void AudioPluginAudioProcessor::releaseResources()
@@ -145,11 +176,24 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // the samples and the outer loop is handling the channels.
     // Alternatively, you can process the samples with the channels
     // interleaved by keeping the same state.
+
+    bool transposed = parameters.getRawParameterValue("form")->load() > 0.5f;
+    auto frequency = parameters.getRawParameterValue ("frequency")->load();
+    auto gainDb    = parameters.getRawParameterValue ("gain")->load();
+    auto q         = parameters.getRawParameterValue ("q")->load();
+    bool matched = parameters.getRawParameterValue("design")->load() > 0.5f;
+
+    auto coefficients = matched ? makeMatchedBell(currentSampleRate, frequency, q, gainDb)
+        : makeBell(currentSampleRate, frequency, q, gainDb);
+
     for (int channel = 0; channel < totalNumInputChannels; ++channel)
     {
         auto* channelData = buffer.getWritePointer (channel);
-        juce::ignoreUnused (channelData);
-        // ..do something to the data...
+        filters[channel].setCoefficients (coefficients);
+
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+            channelData[i] = transposed ? filters[channel].processSampleTransposed(channelData[i])
+            : filters[channel].processSample(channelData[i]);
     }
 }
 
@@ -161,7 +205,7 @@ bool AudioPluginAudioProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
 {
-    return new AudioPluginAudioProcessorEditor (*this);
+    return new AudioPluginAudioProcessorEditor(*this);
 }
 
 //==============================================================================
@@ -170,14 +214,20 @@ void AudioPluginAudioProcessor::getStateInformation (juce::MemoryBlock& destData
     // You should use this method to store your parameters in the memory block.
     // You could do that either as raw data, or use the XML or ValueTree classes
     // as intermediaries to make it easy to save and load complex data.
-    juce::ignoreUnused (destData);
+    auto state = parameters.copyState();
+    std::unique_ptr<juce::XmlElement> xml(state.createXml());
+    xml->setAttribute("version", 1);
+    copyXmlToBinary(*xml, destData);
 }
 
 void AudioPluginAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     // You should use this method to restore your parameters from this memory block,
     // whose contents will have been created by the getStateInformation() call.
-    juce::ignoreUnused (data, sizeInBytes);
+    std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, sizeInBytes));
+
+    if (xml != nullptr && xml->hasTagName(parameters.state.getType()))
+        parameters.replaceState(juce::ValueTree::fromXml(*xml));
 }
 
 //==============================================================================
