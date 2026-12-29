@@ -61,7 +61,7 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
 void AudioPluginAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds();
-    sliders.setBounds(area.removeFromBottom(220));
+    sliders.setBounds(area.removeFromBottom(260));
     graphArea = area.reduced(10);
 }
 

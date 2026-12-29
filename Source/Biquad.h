@@ -1,6 +1,7 @@
 #pragma once
 #include <cmath>
 #include <complex>
+#include <algorithm>
 
 struct Coefficients
 {
@@ -79,12 +80,20 @@ inline double toDb(double magnitude)
     return 20.0 * std::log10(magnitude);
 }
 
+inline double moveTowards(double current, double target, double maxStep)
+{
+    if (current < target)
+        return std::min(current + maxStep, target);
+
+    return std::max(current - maxStep, target);
+}
+
 class Biquad
 {
 public:
     void setCoefficients(const Coefficients& newCoefficients) { c = newCoefficients; }
 
-    void reset() { x1 = x2 = y1 = y2 = 0.0; }
+    void reset() { x1 = x2 = y1 = y2 = s1 = s2 = 0.0; }
 
     float processSample(float input)
     {

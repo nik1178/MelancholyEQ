@@ -50,6 +50,9 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     double currentSampleRate = 44100.0;
     Biquad filters[2];
+    double smoothLogFrequency = 0.0, smoothGain = 0.0, smoothLogQ = 0.0;
+    bool matchedInUse = false;
+    bool needsSetup = true;
 
 
     //==============================================================================

@@ -30,6 +30,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "design", 1 }, "Filter design",
         juce::StringArray{ "Cookbook", "Matched" }, 0));
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{ "glide", 1 }, "Glide (ms)",
+        juce::NormalisableRange<float>(0.0f, 1500.0f, 1.0f), 50.0f));
+
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "frequency", 1 }, "Frequency",
         juce::NormalisableRange<float>(20.0f, 20000.0f, 0.0f, 0.25f), 1000.0f));
@@ -118,6 +123,8 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
     juce::ignoreUnused(samplesPerBlock);
     currentSampleRate = sampleRate;
 
+    needsSetup = true;
+
     for (auto& filter : filters)
         filter.reset();
 }
@@ -178,22 +185,60 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // interleaved by keeping the same state.
 
     bool transposed = parameters.getRawParameterValue("form")->load() > 0.5f;
-    auto frequency = parameters.getRawParameterValue ("frequency")->load();
-    auto gainDb    = parameters.getRawParameterValue ("gain")->load();
-    auto q         = parameters.getRawParameterValue ("q")->load();
     bool matched = parameters.getRawParameterValue("design")->load() > 0.5f;
 
-    auto coefficients = matched ? makeMatchedBell(currentSampleRate, frequency, q, gainDb)
-        : makeBell(currentSampleRate, frequency, q, gainDb);
+    // Targets: where the sliders are now.
+    double targetLogFrequency = std::log2((double)parameters.getRawParameterValue("frequency")->load());
+    double targetGain = parameters.getRawParameterValue("gain")->load();
+    double targetLogQ = std::log2((double)parameters.getRawParameterValue("q")->load());
+    double glideMs = parameters.getRawParameterValue("glide")->load();
 
-    for (int channel = 0; channel < totalNumInputChannels; ++channel)
+    // Size of each slider's full range: about 10 octaves, 48 dB, about 6.6 octaves.
+    const double frequencyRange = std::log2(20000.0 / 20.0);
+    const double gainRange = 48.0;
+    const double qRange = std::log2(10.0 / 0.1);
+
+    // Part of the full range a setting may travel per sample. 1 means all of it at once.
+    double step = glideMs > 0.0 ? 1.0 / (glideMs * 0.001 * currentSampleRate) : 1.0;
+
+    if (needsSetup)
     {
-        auto* channelData = buffer.getWritePointer (channel);
-        filters[channel].setCoefficients (coefficients);
+        smoothLogFrequency = targetLogFrequency;
+        smoothGain = targetGain;
+        smoothLogQ = targetLogQ;
+    }
 
-        for (int i = 0; i < buffer.getNumSamples(); ++i)
+    for (int i = 0; i < buffer.getNumSamples(); ++i)
+    {
+        bool moving = smoothLogFrequency != targetLogFrequency
+            || smoothGain != targetGain
+            || smoothLogQ != targetLogQ;
+
+        if (moving || needsSetup || matched != matchedInUse)
+        {
+            smoothLogFrequency = moveTowards(smoothLogFrequency, targetLogFrequency, step * frequencyRange);
+            smoothGain = moveTowards(smoothGain, targetGain, step * gainRange);
+            smoothLogQ = moveTowards(smoothLogQ, targetLogQ, step * qRange);
+
+            double frequency = std::exp2(smoothLogFrequency);
+            double q = std::exp2(smoothLogQ);
+
+            auto coefficients = matched ? makeMatchedBell(currentSampleRate, frequency, q, smoothGain)
+                : makeBell(currentSampleRate, frequency, q, smoothGain);
+
+            for (auto& filter : filters)
+                filter.setCoefficients(coefficients);
+
+            matchedInUse = matched;
+            needsSetup = false;
+        }
+
+        for (int channel = 0; channel < totalNumInputChannels; ++channel)
+        {
+            auto* channelData = buffer.getWritePointer(channel);
             channelData[i] = transposed ? filters[channel].processSampleTransposed(channelData[i])
-            : filters[channel].processSample(channelData[i]);
+                : filters[channel].processSample(channelData[i]);
+        }
     }
 }
 
