@@ -30,6 +30,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "design", 1 }, "Filter design",
         juce::StringArray{ "Cookbook", "Matched" }, 0));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{ "glideMode", 1 }, "Glide mode",
+        juce::StringArray{ "Fixed-speed", "Fixed-time" }, 0));
 
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "glide", 1 }, "Glide (ms)",
@@ -198,6 +201,7 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const double gainRange = 48.0;
     const double qRange = std::log2(10.0 / 0.1);
 
+    bool fixedTime = parameters.getRawParameterValue("glideMode")->load() > 0.5f;
     // Part of the full range a setting may travel per sample. 1 means all of it at once.
     double step = glideMs > 0.0 ? 1.0 / (glideMs * 0.001 * currentSampleRate) : 1.0;
 
@@ -207,6 +211,25 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         smoothGain = targetGain;
         smoothLogQ = targetLogQ;
     }
+    if (needsSetup || fixedTime != fixedTimeInUse || glideMs != glideInUse)
+    {
+        int rampSamples = juce::roundToInt(glideMs * 0.001 * currentSampleRate);
+
+        rampLogFrequency.reset(rampSamples);
+        rampGain.reset(rampSamples);
+        rampLogQ.reset(rampSamples);
+
+        rampLogFrequency.setCurrentAndTargetValue(smoothLogFrequency);
+        rampGain.setCurrentAndTargetValue(smoothGain);
+        rampLogQ.setCurrentAndTargetValue(smoothLogQ);
+
+        fixedTimeInUse = fixedTime;
+        glideInUse = glideMs;
+    }
+
+    rampLogFrequency.setTargetValue(targetLogFrequency);
+    rampGain.setTargetValue(targetGain);
+    rampLogQ.setTargetValue(targetLogQ);
 
     for (int i = 0; i < buffer.getNumSamples(); ++i)
     {
@@ -216,9 +239,18 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
         if (moving || needsSetup || matched != matchedInUse)
         {
-            smoothLogFrequency = moveTowards(smoothLogFrequency, targetLogFrequency, step * frequencyRange);
-            smoothGain = moveTowards(smoothGain, targetGain, step * gainRange);
-            smoothLogQ = moveTowards(smoothLogQ, targetLogQ, step * qRange);
+            if (fixedTime)
+            {
+                smoothLogFrequency = rampLogFrequency.getNextValue();
+                smoothGain = rampGain.getNextValue();
+                smoothLogQ = rampLogQ.getNextValue();
+            }
+            else
+            {
+                smoothLogFrequency = moveTowards(smoothLogFrequency, targetLogFrequency, step * frequencyRange);
+                smoothGain = moveTowards(smoothGain, targetGain, step * gainRange);
+                smoothLogQ = moveTowards(smoothLogQ, targetLogQ, step * qRange);
+            }
 
             double frequency = std::exp2(smoothLogFrequency);
             double q = std::exp2(smoothLogQ);
