@@ -32,11 +32,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         juce::StringArray{ "Cookbook", "Matched" }, 0));
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "glideMode", 1 }, "Glide mode",
-        juce::StringArray{ "Fixed-speed", "Fixed-time" }, 0));
+        juce::StringArray{ "Fixed-speed", "Fixed-time" }, 1));
 
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "glide", 1 }, "Glide (ms)",
-        juce::NormalisableRange<float>(0.0f, 1500.0f, 1.0f), 50.0f));
+        juce::NormalisableRange<float>(0.0f, 1500.0f, 1.0f), 30.0f));
 
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "frequency", 1 }, "Frequency",
@@ -51,6 +51,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         juce::NormalisableRange<float>(0.1f, 10.0f, 0.0f, 0.3f), 1.0f));
 
     return layout;
+}
+
+Band::Settings AudioPluginAudioProcessor::readSettings() const
+{
+    Band::Settings settings;
+    settings.frequency = parameters.getRawParameterValue("frequency")->load();
+    settings.gain = parameters.getRawParameterValue("gain")->load();
+    settings.q = parameters.getRawParameterValue("q")->load();
+    settings.glideMs = parameters.getRawParameterValue("glide")->load();
+    settings.fixedTime = parameters.getRawParameterValue("glideMode")->load() > 0.5f;
+    settings.matched = parameters.getRawParameterValue("design")->load() > 0.5f;
+    settings.transposed = parameters.getRawParameterValue("form")->load() > 0.5f;
+    return settings;
 }
 
 //==============================================================================
@@ -119,17 +132,10 @@ void AudioPluginAudioProcessor::changeProgramName (int index, const juce::String
 }
 
 //==============================================================================
-void AudioPluginAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
-    // Use this method as the place to do any pre-playback
-    // initialisation that you need..
     juce::ignoreUnused(samplesPerBlock);
-    currentSampleRate = sampleRate;
-
-    needsSetup = true;
-
-    for (auto& filter : filters)
-        filter.reset();
+    band.prepare(sampleRate);
 }
 
 void AudioPluginAudioProcessor::releaseResources()
@@ -187,91 +193,7 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // Alternatively, you can process the samples with the channels
     // interleaved by keeping the same state.
 
-    bool transposed = parameters.getRawParameterValue("form")->load() > 0.5f;
-    bool matched = parameters.getRawParameterValue("design")->load() > 0.5f;
-
-    // Targets: where the sliders are now.
-    double targetLogFrequency = std::log2((double)parameters.getRawParameterValue("frequency")->load());
-    double targetGain = parameters.getRawParameterValue("gain")->load();
-    double targetLogQ = std::log2((double)parameters.getRawParameterValue("q")->load());
-    double glideMs = parameters.getRawParameterValue("glide")->load();
-
-    // Size of each slider's full range: about 10 octaves, 48 dB, about 6.6 octaves.
-    const double frequencyRange = std::log2(20000.0 / 20.0);
-    const double gainRange = 48.0;
-    const double qRange = std::log2(10.0 / 0.1);
-
-    bool fixedTime = parameters.getRawParameterValue("glideMode")->load() > 0.5f;
-    // Part of the full range a setting may travel per sample. 1 means all of it at once.
-    double step = glideMs > 0.0 ? 1.0 / (glideMs * 0.001 * currentSampleRate) : 1.0;
-
-    if (needsSetup)
-    {
-        smoothLogFrequency = targetLogFrequency;
-        smoothGain = targetGain;
-        smoothLogQ = targetLogQ;
-    }
-    if (needsSetup || fixedTime != fixedTimeInUse || glideMs != glideInUse)
-    {
-        int rampSamples = juce::roundToInt(glideMs * 0.001 * currentSampleRate);
-
-        rampLogFrequency.reset(rampSamples);
-        rampGain.reset(rampSamples);
-        rampLogQ.reset(rampSamples);
-
-        rampLogFrequency.setCurrentAndTargetValue(smoothLogFrequency);
-        rampGain.setCurrentAndTargetValue(smoothGain);
-        rampLogQ.setCurrentAndTargetValue(smoothLogQ);
-
-        fixedTimeInUse = fixedTime;
-        glideInUse = glideMs;
-    }
-
-    rampLogFrequency.setTargetValue(targetLogFrequency);
-    rampGain.setTargetValue(targetGain);
-    rampLogQ.setTargetValue(targetLogQ);
-
-    for (int i = 0; i < buffer.getNumSamples(); ++i)
-    {
-        bool moving = smoothLogFrequency != targetLogFrequency
-            || smoothGain != targetGain
-            || smoothLogQ != targetLogQ;
-
-        if (moving || needsSetup || matched != matchedInUse)
-        {
-            if (fixedTime)
-            {
-                smoothLogFrequency = rampLogFrequency.getNextValue();
-                smoothGain = rampGain.getNextValue();
-                smoothLogQ = rampLogQ.getNextValue();
-            }
-            else
-            {
-                smoothLogFrequency = moveTowards(smoothLogFrequency, targetLogFrequency, step * frequencyRange);
-                smoothGain = moveTowards(smoothGain, targetGain, step * gainRange);
-                smoothLogQ = moveTowards(smoothLogQ, targetLogQ, step * qRange);
-            }
-
-            double frequency = std::exp2(smoothLogFrequency);
-            double q = std::exp2(smoothLogQ);
-
-            auto coefficients = matched ? makeMatchedBell(currentSampleRate, frequency, q, smoothGain)
-                : makeBell(currentSampleRate, frequency, q, smoothGain);
-
-            for (auto& filter : filters)
-                filter.setCoefficients(coefficients);
-
-            matchedInUse = matched;
-            needsSetup = false;
-        }
-
-        for (int channel = 0; channel < totalNumInputChannels; ++channel)
-        {
-            auto* channelData = buffer.getWritePointer(channel);
-            channelData[i] = transposed ? filters[channel].processSampleTransposed(channelData[i])
-                : filters[channel].processSample(channelData[i]);
-        }
-    }
+    band.process(buffer, totalNumInputChannels, readSettings());
 }
 
 //==============================================================================

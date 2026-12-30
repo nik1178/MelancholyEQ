@@ -29,6 +29,15 @@ inline Coefficients makeBell(double sampleRate, double frequency, double q, doub
 
 inline Coefficients makeMatchedBell(double sampleRate, double frequency, double q, double gainDb)
 {
+
+    // A cut is the matched boost turned upside down
+    if (gainDb < 0.0)
+    {
+        Coefficients boost = makeMatchedBell(sampleRate, frequency, q, -gainDb);
+        return { 1.0 / boost.b0, boost.a1 / boost.b0, boost.a2 / boost.b0,
+                 boost.b1 / boost.b0, boost.b2 / boost.b0 };
+    }
+
     double G = std::pow(10.0, gainDb / 20.0);
     double w0 = 2.0 * pi * frequency / sampleRate;
     double damping = 1.0 / (2.0 * std::sqrt(G) * q);

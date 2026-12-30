@@ -1,7 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
-#include "Biquad.h"
+#include "Band.h"
 
 //==============================================================================
 class AudioPluginAudioProcessor final : public juce::AudioProcessor
@@ -48,17 +48,9 @@ public:
 private:
     // CUSTOM ADDITIONS:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-    double currentSampleRate = 44100.0;
-    Biquad filters[2];
+    Band::Settings readSettings() const;
+    Band band;
 
-    double smoothLogFrequency = 0.0, smoothGain = 0.0, smoothLogQ = 0.0;
-    bool matchedInUse = false;
-    bool needsSetup = true;
-
-    juce::SmoothedValue<double> rampLogFrequency, rampGain, rampLogQ;
-    bool fixedTimeInUse = false;
-    double glideInUse = -1.0;
-    
     //==============================================================================
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginAudioProcessor)
 };

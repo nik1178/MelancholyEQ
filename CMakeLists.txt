@@ -13,6 +13,7 @@ juce_add_plugin(MelancholyEQ
 
 target_sources(MelancholyEQ
     PRIVATE
+        Source/Band.cpp
         Source/PluginEditor.cpp
         Source/PluginProcessor.cpp)
 
