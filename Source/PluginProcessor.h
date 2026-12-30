@@ -45,11 +45,12 @@ public:
 
     // CUSTOM ADDITIONS:
     juce::AudioProcessorValueTreeState parameters;
+    static constexpr int numBands = 24;
+    Band::Settings readSettings(int bandNumber) const;
 private:
     // CUSTOM ADDITIONS:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-    Band::Settings readSettings() const;
-    Band band;
+    Band bands[numBands];
 
     //==============================================================================
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginAudioProcessor)

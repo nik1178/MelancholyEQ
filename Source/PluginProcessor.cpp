@@ -28,40 +28,46 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         juce::ParameterID{ "form", 1 }, "Filter form",
         juce::StringArray{ "Direct form I", "Transposed direct form II" }, 0));
     layout.add(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID{ "design", 1 }, "Filter design",
-        juce::StringArray{ "Cookbook", "Matched" }, 0));
-    layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{ "glideMode", 1 }, "Glide mode",
         juce::StringArray{ "Fixed-speed", "Fixed-time" }, 1));
-
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "glide", 1 }, "Glide (ms)",
         juce::NormalisableRange<float>(0.0f, 1500.0f, 1.0f), 30.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{ "frequency", 1 }, "Frequency",
-        juce::NormalisableRange<float>(20.0f, 20000.0f, 0.0f, 0.25f), 1000.0f));
+    for (int i = 0; i < numBands; i++) {
+        auto number = " " + juce::String(i);
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{ "gain", 1 }, "Gain",
-        juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f, 1.0f), 0.0f));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{ "frequency" + number, 1 }, "Frequency" + number,
+            juce::NormalisableRange<float>(20.0f, 20000.0f, 0.0f, 0.25f), 1000.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{ "q", 1 }, "Q",
-        juce::NormalisableRange<float>(0.1f, 10.0f, 0.0f, 0.3f), 1.0f));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{ "gain" + number, 1 }, "Gain" + number,
+            juce::NormalisableRange<float>(-24.0f, 24.0f, 0.1f, 1.0f), 0.0f));
+
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{ "q" + number, 1 }, "Q" + number,
+            juce::NormalisableRange<float>(0.1f, 10.0f, 0.0f, 0.3f), 1.0f));
+
+        layout.add(std::make_unique<juce::AudioParameterChoice>(
+            juce::ParameterID{ "design" + number, 1 }, "Filter" + number + " design",
+            juce::StringArray{ "Cookbook", "Matched" }, 0));
+    }
 
     return layout;
 }
 
-Band::Settings AudioPluginAudioProcessor::readSettings() const
+Band::Settings AudioPluginAudioProcessor::readSettings(int bandNumber) const
 {
+	auto number = " " + juce::String(bandNumber);
+
     Band::Settings settings;
-    settings.frequency = parameters.getRawParameterValue("frequency")->load();
-    settings.gain = parameters.getRawParameterValue("gain")->load();
-    settings.q = parameters.getRawParameterValue("q")->load();
+    settings.frequency = parameters.getRawParameterValue("frequency" + number)->load();
+    settings.gain = parameters.getRawParameterValue("gain" + number)->load();
+    settings.q = parameters.getRawParameterValue("q" + number)->load();
+    settings.matched = parameters.getRawParameterValue("design" + number)->load() > 0.5f;
     settings.glideMs = parameters.getRawParameterValue("glide")->load();
     settings.fixedTime = parameters.getRawParameterValue("glideMode")->load() > 0.5f;
-    settings.matched = parameters.getRawParameterValue("design")->load() > 0.5f;
     settings.transposed = parameters.getRawParameterValue("form")->load() > 0.5f;
     return settings;
 }
@@ -135,7 +141,9 @@ void AudioPluginAudioProcessor::changeProgramName (int index, const juce::String
 void AudioPluginAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     juce::ignoreUnused(samplesPerBlock);
-    band.prepare(sampleRate);
+    for (int i = 0; i < numBands; i++) {
+        bands[i].prepare(sampleRate);
+    }
 }
 
 void AudioPluginAudioProcessor::releaseResources()
@@ -193,7 +201,9 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // Alternatively, you can process the samples with the channels
     // interleaved by keeping the same state.
 
-    band.process(buffer, totalNumInputChannels, readSettings());
+    for (int i = 0; i < numBands; i++) {
+        bands[i].process(buffer, totalNumInputChannels, readSettings(i));
+    }
 }
 
 //==============================================================================
