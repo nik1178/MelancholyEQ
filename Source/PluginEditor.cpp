@@ -32,6 +32,8 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
 
 		Band::Settings settings = processorRef.readSettings(i);
 
+        if (!settings.on) continue;
+
         auto frequency = settings.frequency;
         auto gainDb = settings.gain;
 		auto q = settings.q;

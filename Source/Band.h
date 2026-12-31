@@ -8,12 +8,15 @@ public:
     // What the sliders say right now
     struct Settings
     {
-        double frequency = 1000.0, gain = 0.0, q = 1.0, glideMs = 30.0;
-        bool fixedTime = true, matched = false, transposed = false;
+        double frequency = 1000.0, gain = 0.0, q = 1.0, glideMs = 30.0, mix = 1.0;
+        bool on = false, fixedTime = true, matched = false, transposed = false;
     };
 
+    void initialize(int bandNum, juce::AudioProcessorValueTreeState& params);
+    static juce::String getNumberString(int bandNum);
     void prepare(double newSampleRate);
-    void process(juce::AudioBuffer<float>& buffer, int numChannels, const Settings& newSettings);
+    void process(juce::AudioBuffer<float>& buffer, int numChannels);
+    Settings readSettings() const;
 
 private:
     void updateSettings(const Settings& newSettings);
@@ -22,6 +25,8 @@ private:
     double currentSampleRate = 44100.0;
     Biquad filters[2];
     Settings settings;
+    std::atomic<float>* on = nullptr, * frequency = nullptr, * gain = nullptr, * q = nullptr,
+        * design = nullptr, * glide = nullptr, * glideMode = nullptr, * form = nullptr;
 
     // Where the glide is going, and where it is now
     double targetLogFrequency = 0.0, targetGain = 0.0, targetLogQ = 0.0;
@@ -29,7 +34,7 @@ private:
     bool matchedInUse = false;
     bool needsSetup = true;
 
-    juce::SmoothedValue<double> rampLogFrequency, rampGain, rampLogQ;
+    juce::SmoothedValue<double> rampLogFrequency, rampGain, rampLogQ, rampMix;
     bool fixedTimeInUse = false;
     double glideInUse = -1.0;
 };

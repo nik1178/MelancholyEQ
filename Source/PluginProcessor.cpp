@@ -13,6 +13,9 @@ AudioPluginAudioProcessor::AudioPluginAudioProcessor()
                        )
     , parameters(*this, nullptr, "Parameters", createParameterLayout())
 {
+    for (int i = 0; i < numBands; i++) {
+        bands[i].initialize(i, parameters);
+    }
 }
 
 AudioPluginAudioProcessor::~AudioPluginAudioProcessor()
@@ -35,7 +38,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         juce::NormalisableRange<float>(0.0f, 1500.0f, 1.0f), 30.0f));
 
     for (int i = 0; i < numBands; i++) {
-        auto number = " " + juce::String(i);
+        auto number = Band::getNumberString(i);
+
+        layout.add(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID{ "on" + number, 1 }, "On" + number, i == 0));
 
         layout.add(std::make_unique<juce::AudioParameterFloat>(
             juce::ParameterID{ "frequency" + number, 1 }, "Frequency" + number,
@@ -59,17 +65,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
 
 Band::Settings AudioPluginAudioProcessor::readSettings(int bandNumber) const
 {
-	auto number = " " + juce::String(bandNumber);
-
-    Band::Settings settings;
-    settings.frequency = parameters.getRawParameterValue("frequency" + number)->load();
-    settings.gain = parameters.getRawParameterValue("gain" + number)->load();
-    settings.q = parameters.getRawParameterValue("q" + number)->load();
-    settings.matched = parameters.getRawParameterValue("design" + number)->load() > 0.5f;
-    settings.glideMs = parameters.getRawParameterValue("glide")->load();
-    settings.fixedTime = parameters.getRawParameterValue("glideMode")->load() > 0.5f;
-    settings.transposed = parameters.getRawParameterValue("form")->load() > 0.5f;
-    return settings;
+    return bands[bandNumber].readSettings();
 }
 
 //==============================================================================
@@ -202,7 +198,7 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // interleaved by keeping the same state.
 
     for (int i = 0; i < numBands; i++) {
-        bands[i].process(buffer, totalNumInputChannels, readSettings(i));
+        bands[i].process(buffer, totalNumInputChannels);
     }
 }
 
