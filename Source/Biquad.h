@@ -116,13 +116,140 @@ inline Coefficients makeMatchedBandPass(double sampleRate, double frequency, dou
     return { b0, b1, b2, a1, a2 };
 }
 
-enum class Shape { bell, bandPass };
+inline Coefficients makeLowShelf(double sampleRate, double frequency, double q, double gainDb)
+{
+    double A = std::pow(10.0, gainDb / 40.0);
+    double w0 = 2.0 * pi * frequency / sampleRate;
+    double cosw0 = std::cos(w0);
+    double side = 2.0 * std::sqrt(A) * std::sin(w0) / (2.0 * q);
+
+    double b0 = A * ((A + 1.0) - (A - 1.0) * cosw0 + side);
+    double b1 = 2.0 * A * ((A - 1.0) - (A + 1.0) * cosw0);
+    double b2 = A * ((A + 1.0) - (A - 1.0) * cosw0 - side);
+    double a0 = (A + 1.0) + (A - 1.0) * cosw0 + side;
+    double a1 = -2.0 * ((A - 1.0) + (A + 1.0) * cosw0);
+    double a2 = (A + 1.0) + (A - 1.0) * cosw0 - side;
+
+    return { b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0 };
+}
+
+inline Coefficients makeHighShelf(double sampleRate, double frequency, double q, double gainDb)
+{
+    double A = std::pow(10.0, gainDb / 40.0);
+    double w0 = 2.0 * pi * frequency / sampleRate;
+    double cosw0 = std::cos(w0);
+    double side = 2.0 * std::sqrt(A) * std::sin(w0) / (2.0 * q);
+
+    double b0 = A * ((A + 1.0) + (A - 1.0) * cosw0 + side);
+    double b1 = -2.0 * A * ((A - 1.0) + (A + 1.0) * cosw0);
+    double b2 = A * ((A + 1.0) + (A - 1.0) * cosw0 - side);
+    double a0 = (A + 1.0) - (A - 1.0) * cosw0 + side;
+    double a1 = 2.0 * ((A - 1.0) - (A + 1.0) * cosw0);
+    double a2 = (A + 1.0) - (A - 1.0) * cosw0 - side;
+
+    return { b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0 };
+}
+
+// Low cut = high-pass, 12 dB per octave
+inline Coefficients makeLowCut(double sampleRate, double frequency, double q)
+{
+    double w0 = 2.0 * pi * frequency / sampleRate;
+    double cosw0 = std::cos(w0);
+    double alpha = std::sin(w0) / (2.0 * q);
+    double a0 = 1.0 + alpha;
+    double b = (1.0 + cosw0) / 2.0;
+
+    return { b / a0, -2.0 * b / a0, b / a0, -2.0 * cosw0 / a0, (1.0 - alpha) / a0 };
+}
+inline Coefficients makeMatchedLowCut(double sampleRate, double frequency, double q)
+{
+    double w0 = 2.0 * pi * frequency / sampleRate;
+    double damping = 1.0 / (2.0 * q);
+
+    double a1 = damping <= 1.0
+        ? -2.0 * std::exp(-damping * w0) * std::cos(std::sqrt(1.0 - damping * damping) * w0)
+        : -2.0 * std::exp(-damping * w0) * std::cosh(std::sqrt(damping * damping - 1.0) * w0);
+    double a2 = std::exp(-2.0 * damping * w0);
+
+    double phi1 = std::sin(w0 / 2.0) * std::sin(w0 / 2.0);
+    double phi0 = 1.0 - phi1;
+    double phi2 = 4.0 * phi0 * phi1;
+
+    double den0 = (1.0 + a1 + a2) * (1.0 + a1 + a2);
+    double den1 = (1.0 - a1 + a2) * (1.0 - a1 + a2);
+    double den2 = -4.0 * a2;
+
+    // Same level as the analog filter at the cutoff
+    double b0 = q * std::sqrt(den0 * phi0 + den1 * phi1 + den2 * phi2) / (4.0 * phi1);
+
+    return { b0, -2.0 * b0, b0, a1, a2 };
+}
+
+// High cut = low-pass, 12 dB per octave
+inline Coefficients makeHighCut(double sampleRate, double frequency, double q)
+{
+    double w0 = 2.0 * pi * frequency / sampleRate;
+    double cosw0 = std::cos(w0);
+    double alpha = std::sin(w0) / (2.0 * q);
+    double a0 = 1.0 + alpha;
+    double b = (1.0 - cosw0) / 2.0;
+
+    return { b / a0, 2.0 * b / a0, b / a0, -2.0 * cosw0 / a0, (1.0 - alpha) / a0 };
+}
+inline Coefficients makeMatchedHighCut(double sampleRate, double frequency, double q)
+{
+    double w0 = 2.0 * pi * frequency / sampleRate;
+    double damping = 1.0 / (2.0 * q);
+
+    double a1 = damping <= 1.0
+        ? -2.0 * std::exp(-damping * w0) * std::cos(std::sqrt(1.0 - damping * damping) * w0)
+        : -2.0 * std::exp(-damping * w0) * std::cosh(std::sqrt(damping * damping - 1.0) * w0);
+    double a2 = std::exp(-2.0 * damping * w0);
+
+    double phi1 = std::sin(w0 / 2.0) * std::sin(w0 / 2.0);
+    double phi0 = 1.0 - phi1;
+    double phi2 = 4.0 * phi0 * phi1;
+
+    double den0 = (1.0 + a1 + a2) * (1.0 + a1 + a2);
+    double den1 = (1.0 - a1 + a2) * (1.0 - a1 + a2);
+    double den2 = -4.0 * a2;
+
+    // Gain 1 at 0 Hz, same level as the analog filter at the cutoff
+    double r1 = (den0 * phi0 + den1 * phi1 + den2 * phi2) * q * q;
+    double num1 = std::max(0.0, (r1 - den0 * phi0) / phi1);
+
+    double b0 = 0.5 * (std::sqrt(den0) + std::sqrt(num1));
+    double b1 = std::sqrt(den0) - b0;
+
+    return { b0, b1, 0.0, a1, a2 };
+}
+
+inline Coefficients makeNotch(double sampleRate, double frequency, double q)
+{
+    double w0 = 2.0 * pi * frequency / sampleRate;
+    double cosw0 = std::cos(w0);
+    double alpha = std::sin(w0) / (2.0 * q);
+    double a0 = 1.0 + alpha;
+
+    return { 1.0 / a0, -2.0 * cosw0 / a0, 1.0 / a0, -2.0 * cosw0 / a0, (1.0 - alpha) / a0 };
+}
+
+enum class Shape { bell, bandPass, lowShelf, highShelf, lowCut, highCut, notch };
 
 inline Coefficients makeCoefficients(Shape shape, bool matched, double sampleRate,
     double frequency, double q, double gainDb)
 {
     switch (shape)
     {
+    case Shape::lowShelf:  return makeLowShelf(sampleRate, frequency, q, gainDb);
+    case Shape::highShelf: return makeHighShelf(sampleRate, frequency, q, gainDb);
+    case Shape::notch:     return makeNotch(sampleRate, frequency, q);
+    case Shape::lowCut:
+        return matched ? makeMatchedLowCut(sampleRate, frequency, q)
+            : makeLowCut(sampleRate, frequency, q);
+    case Shape::highCut:
+        return matched ? makeMatchedHighCut(sampleRate, frequency, q)
+            : makeHighCut(sampleRate, frequency, q);
     case Shape::bandPass:
         return matched ? makeMatchedBandPass(sampleRate, frequency, q)
             : makeBandPass(sampleRate, frequency, q);

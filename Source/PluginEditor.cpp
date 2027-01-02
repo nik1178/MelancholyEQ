@@ -63,6 +63,13 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
         g.drawText((db > 0 ? "+" : "") + juce::String(db), (int)area.getX() + 2, (int)y - 12, 30, 12, juce::Justification::left);
     }
 
+    bool soloExists = false;
+    for (int i = 0; i < AudioPluginAudioProcessor::numBands; ++i) {
+        if (processorRef.readSettings(i).solo) {
+            soloExists = true;
+            break;
+        }
+    }
     for (int i = 0; i < AudioPluginAudioProcessor::numBands; ++i) {
 
 		Band::Settings settings = processorRef.readSettings(i);
@@ -70,6 +77,9 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
         if (!settings.on) continue;
         auto colour = juce::Colour::fromHSV(std::fmod(i * 0.618f, 1.0f), 0.6f, 0.95f, 1.0f);
 
+        bool solo = settings.solo;
+        bool active = !(soloExists && !solo);
+        float opacityMultiplier = active ? 1.0f : 0.3f;
         auto frequency = settings.frequency;
         auto gainDb = settings.gain;
 		auto q = settings.q;
@@ -89,7 +99,9 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
                 double position = x / (double)(graphArea.getWidth() - 1);
                 double f = minFrequency * std::pow(maxFrequency / minFrequency, position);
                 double liveDb = toDb(std::abs(response(liveCoefficients, f, sampleRate)));
-                unifiedGraph[x] += liveDb;
+                if (active) {
+                    unifiedGraph[x] += liveDb;
+                }
                 float liveY = juce::jmap((float)liveDb, -maxDb, maxDb, area.getBottom(), area.getY());
 
                 if (x == graphArea.getWidth() - 1) {
@@ -120,10 +132,10 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
 
             dynamicDbArea.closeSubPath();
 
-            g.setColour(colour.withAlpha(0.5f));
+            g.setColour(colour.withAlpha(0.5f * opacityMultiplier));
             g.strokePath(curve, juce::PathStrokeType(2.0f));
 
-            g.setColour(colour.withAlpha(0.3f));
+            g.setColour(colour.withAlpha(0.3f * opacityMultiplier));
             g.fillPath(dynamicDbArea);
         }
 
@@ -141,7 +153,7 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
             double f = minFrequency * std::pow(maxFrequency / minFrequency, position);
             double db = toDb(std::abs(response(coefficients, f, sampleRate)));
 
-            if (!dynamic) {
+            if (!dynamic && active) {
                 unifiedGraph[x] += db;
             }
 
@@ -153,7 +165,7 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
                 curve.lineTo(area.getX() + (float)x, y);
         }
 
-        g.setColour(colour);
+        g.setColour(colour.withAlpha(opacityMultiplier));
         g.strokePath(curve, juce::PathStrokeType(2.0f));
     }
 

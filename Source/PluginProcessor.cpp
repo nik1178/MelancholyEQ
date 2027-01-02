@@ -41,6 +41,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         auto number = Band::getNumberString(i);
 
         layout.add(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID{ "solo" + number, 1 }, "Solo" + number, false));
+
+        layout.add(std::make_unique<juce::AudioParameterBool>(
             juce::ParameterID{ "on" + number, 1 }, "On" + number, i == 0));
 
         layout.add(std::make_unique<juce::AudioParameterFloat>(
@@ -61,7 +64,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
 
         layout.add(std::make_unique<juce::AudioParameterChoice>(
             juce::ParameterID{ "shape" + number, 1 }, "Filter" + number + " shape",
-            juce::StringArray{ "Bell", "Band-pass" }, 0));
+            juce::StringArray{ "Bell", "Band-pass", "Low shelf", "High shelf", "Low cut", "High cut", "Notch" }, 0));
 
         layout.add(std::make_unique<juce::AudioParameterChoice>(
             juce::ParameterID{ "type" + number, 1 }, "Filter" + number + " type",
@@ -217,8 +220,16 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // Alternatively, you can process the samples with the channels
     // interleaved by keeping the same state.
 
+    bool soloExists = false;
     for (int i = 0; i < numBands; i++) {
-        bands[i].process(buffer, totalNumInputChannels);
+        if (bands[i].readSettings().solo) {
+            soloExists = true;
+            break;
+        }
+    }
+
+    for (int i = 0; i < numBands; i++) {
+        bands[i].process(buffer, totalNumInputChannels, soloExists && !bands[i].readSettings().solo);
     }
     spectrum.push(buffer, totalNumInputChannels);
 }

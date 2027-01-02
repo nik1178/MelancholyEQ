@@ -3,6 +3,7 @@
 void Band::initialize(int bandNum, juce::AudioProcessorValueTreeState& params)
 {
 	auto number = getNumberString(bandNum);
+    solo = params.getRawParameterValue("solo" + number);
     on = params.getRawParameterValue("on" + number);
     frequency = params.getRawParameterValue("frequency" + number);
     gain = params.getRawParameterValue("gain" + number);
@@ -41,9 +42,11 @@ void Band::prepare(double newSampleRate)
     rampMix.setCurrentAndTargetValue(start.on ? start.mix : 0.0);
 }
 
-void Band::process(juce::AudioBuffer<float>& buffer, int numChannels)
+void Band::process(juce::AudioBuffer<float>& buffer, int numChannels, bool beQuiet)
 {
-    updateSettings(readSettings());
+    Settings newSettings = readSettings();
+    if (beQuiet) newSettings.on = false;
+    updateSettings(newSettings);
     processAudio(buffer, numChannels);
 }
 
@@ -51,6 +54,7 @@ Band::Settings Band::readSettings() const
 {
     Band::Settings settings;
     settings.on = on->load() > 0.5f;
+    settings.solo = solo->load() > 0.5f;
 	settings.frequency = frequency->load();
 	settings.gain = gain->load();
 	settings.q = q->load();
@@ -58,7 +62,7 @@ Band::Settings Band::readSettings() const
 	settings.fixedTime = glideMode->load() > 0.5f;
 	settings.matched = design->load() > 0.5f;
 	settings.transposed = form->load() > 0.5f;
-    settings.shape = shape->load() > 0.5f ? Shape::bandPass : Shape::bell;
+    settings.shape = static_cast<Shape>((int)shape->load());
 	settings.dynamic = type->load() > 0.5f;
 	settings.threshold = threshold->load();
     settings.ratio = ratio->load();
