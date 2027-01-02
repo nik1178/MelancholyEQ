@@ -74,6 +74,65 @@ inline Coefficients makeMatchedBell(double sampleRate, double frequency, double 
     return { b0, b1, b2, a1, a2 };
 }
 
+inline Coefficients makeBandPass(double sampleRate, double frequency, double q)
+{
+    double w0 = 2.0 * pi * frequency / sampleRate;
+    double alpha = std::sin(w0) / (2.0 * q);
+    double a0 = 1.0 + alpha;
+
+    return { alpha / a0, 0.0, -alpha / a0, -2.0 * std::cos(w0) / a0, (1.0 - alpha) / a0 };
+}
+
+inline Coefficients makeMatchedBandPass(double sampleRate, double frequency, double q)
+{
+    double w0 = 2.0 * pi * frequency / sampleRate;
+    double damping = 1.0 / (2.0 * q);
+
+    // Poles, same as in the matched bell
+    double a1 = damping <= 1.0
+        ? -2.0 * std::exp(-damping * w0) * std::cos(std::sqrt(1.0 - damping * damping) * w0)
+        : -2.0 * std::exp(-damping * w0) * std::cosh(std::sqrt(damping * damping - 1.0) * w0);
+    double a2 = std::exp(-2.0 * damping * w0);
+
+    double phi1 = std::sin(w0 / 2.0) * std::sin(w0 / 2.0);
+    double phi0 = 1.0 - phi1;
+    double phi2 = 4.0 * phi0 * phi1;
+
+    double den0 = (1.0 + a1 + a2) * (1.0 + a1 + a2);
+    double den1 = (1.0 - a1 + a2) * (1.0 - a1 + a2);
+    double den2 = -4.0 * a2;
+
+    // Gain 1 with the peak at the centre, and silence at 0 Hz (Vicanek, section 4.3)
+    double r1 = den0 * phi0 + den1 * phi1 + den2 * phi2;
+    double r2 = -den0 + den1 + 4.0 * (phi0 - phi1) * den2;
+
+    double num2 = (r1 - r2 * phi1) / (4.0 * phi1 * phi1);
+    double num1 = r2 + 4.0 * (phi1 - phi0) * num2;
+
+    double b1 = -0.5 * std::sqrt(num1);
+    double b0 = 0.5 * (std::sqrt(num2 + b1 * b1) - b1);
+    double b2 = -b0 - b1;
+
+    return { b0, b1, b2, a1, a2 };
+}
+
+enum class Shape { bell, bandPass };
+
+inline Coefficients makeCoefficients(Shape shape, bool matched, double sampleRate,
+    double frequency, double q, double gainDb)
+{
+    switch (shape)
+    {
+    case Shape::bandPass:
+        return matched ? makeMatchedBandPass(sampleRate, frequency, q)
+            : makeBandPass(sampleRate, frequency, q);
+    case Shape::bell:
+    default:
+        return matched ? makeMatchedBell(sampleRate, frequency, q, gainDb)
+            : makeBell(sampleRate, frequency, q, gainDb);
+    }
+}
+
 inline std::complex<double> response(const Coefficients& c, double frequency, double sampleRate)
 {
     double w = 2.0 * pi * frequency / sampleRate;

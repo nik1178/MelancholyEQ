@@ -58,6 +58,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         layout.add(std::make_unique<juce::AudioParameterChoice>(
             juce::ParameterID{ "design" + number, 1 }, "Filter" + number + " design",
             juce::StringArray{ "Cookbook", "Matched" }, 0));
+
+        layout.add(std::make_unique<juce::AudioParameterChoice>(
+            juce::ParameterID{ "shape" + number, 1 }, "Filter" + number + " shape",
+            juce::StringArray{ "Bell", "Band-pass" }, 0));
+
+        layout.add(std::make_unique<juce::AudioParameterChoice>(
+            juce::ParameterID{ "type" + number, 1 }, "Filter" + number + " type",
+            juce::StringArray{ "Static", "Dynamic" }, 0));
+
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{ "threshold" + number, 1 }, "Threshold" + number,
+            juce::NormalisableRange<float>(-60.0f, 0.0f, 0.1f, 1.0f), 0.0f));
+
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{ "ratio" + number, 1 }, "Ratio" + number,
+            juce::NormalisableRange<float>(1.0f, 30.0f, 0.0f, 0.3f), 4.0f));
+
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{ "range" + number, 1 }, "Range" + number,
+            juce::NormalisableRange<float>(-30.0f, 30.0f, 0.1f, 1.0f), -12.0f));
     }
 
     return layout;

@@ -8,9 +8,14 @@ void Band::initialize(int bandNum, juce::AudioProcessorValueTreeState& params)
     gain = params.getRawParameterValue("gain" + number);
     q = params.getRawParameterValue("q" + number);
     design = params.getRawParameterValue("design" + number);
+	shape = params.getRawParameterValue("shape" + number);
     glide = params.getRawParameterValue("glide");
     glideMode = params.getRawParameterValue("glideMode");
     form = params.getRawParameterValue("form");
+    type = params.getRawParameterValue("type" + number);
+	threshold = params.getRawParameterValue("threshold" + number);
+	ratio = params.getRawParameterValue("ratio" + number);
+    range = params.getRawParameterValue("range" + number);
 }
 
 juce::String Band::getNumberString(int bandNum) {
@@ -24,9 +29,15 @@ void Band::prepare(double newSampleRate)
 
     for (auto& filter : filters)
         filter.reset();
+    for (auto& detector : detectors)
+        detector.reset();
+
+    envelope.prepare(currentSampleRate, 10.0, 100.0);
 
     rampMix.reset(currentSampleRate, 0.03);       // 30 ms
     auto start = readSettings();
+    shapeInUse = start.shape;
+    dynamicInUse = start.dynamic;
     rampMix.setCurrentAndTargetValue(start.on ? start.mix : 0.0);
 }
 
@@ -47,18 +58,30 @@ Band::Settings Band::readSettings() const
 	settings.fixedTime = glideMode->load() > 0.5f;
 	settings.matched = design->load() > 0.5f;
 	settings.transposed = form->load() > 0.5f;
+    settings.shape = shape->load() > 0.5f ? Shape::bandPass : Shape::bell;
+	settings.dynamic = type->load() > 0.5f;
+	settings.threshold = threshold->load();
+    settings.ratio = ratio->load();
+    settings.range = range->load();
     return settings;
 }
 
 void Band::updateSettings(const Settings& newSettings)
 {
 
-    if (newSettings.on && rampMix.getCurrentValue() <= 0.0) {
-		needsSetup = true;
+    if (rampMix.getCurrentValue() <= 0.0)
+    {
+        shapeInUse = newSettings.shape;
+        dynamicInUse = newSettings.dynamic;
+
+        if (newSettings.on)
+            needsSetup = true;
     }
 
-	settings = newSettings;
-	rampMix.setTargetValue(settings.on ? settings.mix : 0.0);
+    settings = newSettings;
+    // Fade out if the band is off or waiting to switch
+    bool switching = settings.shape != shapeInUse || settings.dynamic != dynamicInUse;
+    rampMix.setTargetValue(settings.on && !switching ? settings.mix : 0.0);
 
     // Targets: where the sliders are now.
     targetLogFrequency = std::log2(settings.frequency);
@@ -109,8 +132,22 @@ void Band::processAudio(juce::AudioBuffer<float>& buffer, int numChannels)
         if (currentMix <= 0.0f) {
             for (auto& filter : filters)
                 filter.reset();
+            for (auto& detector : detectors)
+				detector.reset();
+            envelope.reset();
             return;
         }
+        double over = 0.0;     // how many dB too loud
+        if (dynamicInUse) {
+            float level = 0.0f;
+            for (int channel = 0; channel < numChannels; ++channel)
+                level = std::max(level, std::abs(detectors[channel].processSample(buffer.getSample(channel, i))));
+
+            double needle = envelope.process(level);
+            double needleDb = toDb(std::max(needle, 1e-6));
+            over = std::max(0.0, needleDb - settings.threshold);
+        }
+
         bool moving = smoothLogFrequency != targetLogFrequency
             || smoothGain != targetGain
             || smoothLogQ != targetLogQ;
@@ -129,15 +166,24 @@ void Band::processAudio(juce::AudioBuffer<float>& buffer, int numChannels)
                 smoothGain = moveTowards(smoothGain, targetGain, step * gainRange);
                 smoothLogQ = moveTowards(smoothLogQ, targetLogQ, step * qRange);
             }
-
+        }
+        if (moving || needsSetup || settings.matched != matchedInUse || dynamicInUse) {
             double frequency = std::exp2(smoothLogFrequency);
             double q = std::exp2(smoothLogQ);
+            
 
-            auto coefficients = settings.matched ? makeMatchedBell(currentSampleRate, frequency, q, smoothGain)
-                : makeBell(currentSampleRate, frequency, q, smoothGain);
+            double change = std::min(over * (1.0 - 1.0 / settings.ratio), std::abs(settings.range));
+            double gainDb = smoothGain + (settings.range < 0.0 ? -change : change);
+
+			auto coefficients = makeCoefficients(shapeInUse, settings.matched, currentSampleRate, frequency, q, gainDb);
 
             for (auto& filter : filters)
                 filter.setCoefficients(coefficients);
+
+            auto detectorCoefficients = makeCoefficients(Shape::bandPass, settings.matched, currentSampleRate, frequency, q, 0);
+            for (auto& detector : detectors) {
+                detector.setCoefficients(detectorCoefficients);
+            }
 
             matchedInUse = settings.matched;
             needsSetup = false;
@@ -147,7 +193,9 @@ void Band::processAudio(juce::AudioBuffer<float>& buffer, int numChannels)
         {
             auto* channelData = buffer.getWritePointer(channel);
             channelData[i] = (1.0 - currentMix) * channelData[i] + currentMix * (settings.transposed ? filters[channel].processSampleTransposed(channelData[i])
-                : filters[channel].processSample(channelData[i]));
+                    : filters[channel].processSample(channelData[i]));
         }
-    }
+
+
+    }   
 }

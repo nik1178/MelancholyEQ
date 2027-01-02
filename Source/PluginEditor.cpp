@@ -39,8 +39,7 @@ void AudioPluginAudioProcessorEditor::paint(juce::Graphics& g)
 		auto q = settings.q;
 		bool matched = settings.matched;
 
-        auto coefficients = matched ? makeMatchedBell(sampleRate, frequency, q, gainDb)
-            : makeBell(sampleRate, frequency, q, gainDb);
+        auto coefficients = makeCoefficients(settings.shape, matched, sampleRate, frequency, q, gainDb);
 
 
         g.setColour(juce::Colours::darkgrey);
