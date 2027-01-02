@@ -239,6 +239,7 @@ enum class Shape { bell, bandPass, lowShelf, highShelf, lowCut, highCut, notch }
 inline Coefficients makeCoefficients(Shape shape, bool matched, double sampleRate,
     double frequency, double q, double gainDb)
 {
+    frequency = std::min(frequency, 0.49 * sampleRate);
     switch (shape)
     {
     case Shape::lowShelf:  return makeLowShelf(sampleRate, frequency, q, gainDb);
