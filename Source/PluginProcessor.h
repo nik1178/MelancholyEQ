@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Band.h"
+#include "Spectrum.h"
 
 //==============================================================================
 class AudioPluginAudioProcessor final : public juce::AudioProcessor
@@ -47,6 +48,8 @@ public:
     juce::AudioProcessorValueTreeState parameters;
     static constexpr int numBands = 24;
     Band::Settings readSettings(int bandNumber) const;
+    float getDynamicDb(int bandNumber) const { return bands[bandNumber].dynamicDb; }
+    Spectrum spectrum;
 private:
     // CUSTOM ADDITIONS:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();

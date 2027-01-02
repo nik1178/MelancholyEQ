@@ -135,6 +135,7 @@ void Band::processAudio(juce::AudioBuffer<float>& buffer, int numChannels)
             for (auto& detector : detectors)
 				detector.reset();
             envelope.reset();
+            dynamicDb = 0.0f;
             return;
         }
         double over = 0.0;     // how many dB too loud
@@ -171,9 +172,13 @@ void Band::processAudio(juce::AudioBuffer<float>& buffer, int numChannels)
             double frequency = std::exp2(smoothLogFrequency);
             double q = std::exp2(smoothLogQ);
             
-
+            // When dynamic is off, over is 0
             double change = std::min(over * (1.0 - 1.0 / settings.ratio), std::abs(settings.range));
-            double gainDb = smoothGain + (settings.range < 0.0 ? -change : change);
+            if (settings.range < 0.0)
+                change = -change;
+
+            double gainDb = smoothGain + change;
+            dynamicDb.store((float)change, std::memory_order_relaxed);
 
 			auto coefficients = makeCoefficients(shapeInUse, settings.matched, currentSampleRate, frequency, q, gainDb);
 

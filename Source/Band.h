@@ -13,6 +13,7 @@ public:
 		bool on = false, fixedTime = true, matched = false, transposed = false, dynamic = false;
 		Shape shape = Shape::bell;
     };
+    std::atomic<float> dynamicDb = 0.0;
 
     void initialize(int bandNum, juce::AudioProcessorValueTreeState& params);
     static juce::String getNumberString(int bandNum);

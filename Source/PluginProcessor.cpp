@@ -220,6 +220,7 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     for (int i = 0; i < numBands; i++) {
         bands[i].process(buffer, totalNumInputChannels);
     }
+    spectrum.push(buffer, totalNumInputChannels);
 }
 
 //==============================================================================
