@@ -46,6 +46,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         layout.add(std::make_unique<juce::AudioParameterBool>(
             juce::ParameterID{ "on" + number, 1 }, "On" + number, i == 0));
 
+        layout.add(std::make_unique<juce::AudioParameterChoice>(
+            juce::ParameterID{ "channel" + number, 1 }, "Channel" + number,
+            juce::StringArray{ "Stereo", "Left", "Right", "Mid", "Side" }, 0));
+
         layout.add(std::make_unique<juce::AudioParameterFloat>(
             juce::ParameterID{ "frequency" + number, 1 }, "Frequency" + number,
             juce::NormalisableRange<float>(20.0f, 20000.0f, 0.0f, 0.25f), 1000.0f));

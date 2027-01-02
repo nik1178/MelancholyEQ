@@ -5,6 +5,7 @@ void Band::initialize(int bandNum, juce::AudioProcessorValueTreeState& params)
 	auto number = getNumberString(bandNum);
     solo = params.getRawParameterValue("solo" + number);
     on = params.getRawParameterValue("on" + number);
+    channel = params.getRawParameterValue("channel" + number);
     frequency = params.getRawParameterValue("frequency" + number);
     gain = params.getRawParameterValue("gain" + number);
     q = params.getRawParameterValue("q" + number);
@@ -39,6 +40,7 @@ void Band::prepare(double newSampleRate)
     auto start = readSettings();
     shapeInUse = start.shape;
     dynamicInUse = start.dynamic;
+    channelsInUse = start.channel;
     rampMix.setCurrentAndTargetValue(start.on ? start.mix : 0.0);
 }
 
@@ -55,6 +57,7 @@ Band::Settings Band::readSettings() const
     Band::Settings settings;
     settings.on = on->load() > 0.5f;
     settings.solo = solo->load() > 0.5f;
+    settings.channel = static_cast<Channels>((int)channel->load());
 	settings.frequency = frequency->load();
 	settings.gain = gain->load();
 	settings.q = q->load();
@@ -77,6 +80,7 @@ void Band::updateSettings(const Settings& newSettings)
     {
         shapeInUse = newSettings.shape;
         dynamicInUse = newSettings.dynamic;
+        channelsInUse = newSettings.channel;
 
         if (newSettings.on)
             needsSetup = true;
@@ -84,7 +88,7 @@ void Band::updateSettings(const Settings& newSettings)
 
     settings = newSettings;
     // Fade out if the band is off or waiting to switch
-    bool switching = settings.shape != shapeInUse || settings.dynamic != dynamicInUse;
+    bool switching = settings.shape != shapeInUse || settings.dynamic != dynamicInUse || settings.channel != channelsInUse;
     rampMix.setTargetValue(settings.on && !switching ? settings.mix : 0.0);
 
     // Targets: where the sliders are now.
@@ -130,6 +134,14 @@ void Band::processAudio(juce::AudioBuffer<float>& buffer, int numChannels)
     // Part of the full range a setting may travel per sample. 1 means all of it at once.
     double step = settings.glideMs > 0.0 ? 1.0 / (settings.glideMs * 0.001 * currentSampleRate) : 1.0;
 
+    bool midSide = numChannels == 2 && (channelsInUse == Channels::mid || channelsInUse == Channels::side);
+    int first = 0, last = numChannels;
+    if (numChannels == 2)
+    {
+        if (channelsInUse == Channels::left || channelsInUse == Channels::mid)   last = 1;
+        if (channelsInUse == Channels::right || channelsInUse == Channels::side) first = 1;
+    }
+
     for (int i = 0; i < buffer.getNumSamples(); ++i)
     {
         double currentMix = rampMix.getNextValue();
@@ -142,10 +154,18 @@ void Band::processAudio(juce::AudioBuffer<float>& buffer, int numChannels)
             dynamicDb = 0.0f;
             return;
         }
+
+        if (midSide)
+        {
+            float left = buffer.getSample(0, i), right = buffer.getSample(1, i);
+            buffer.setSample(0, i, (left + right) * 0.5f);
+            buffer.setSample(1, i, (left - right) * 0.5f);
+        }
+
         double over = 0.0;     // how many dB too loud
         if (dynamicInUse) {
             float level = 0.0f;
-            for (int channel = 0; channel < numChannels; ++channel)
+            for (int channel = first; channel < last; ++channel)
                 level = std::max(level, std::abs(detectors[channel].processSample(buffer.getSample(channel, i))));
 
             double needle = envelope.process(level);
@@ -198,11 +218,18 @@ void Band::processAudio(juce::AudioBuffer<float>& buffer, int numChannels)
             needsSetup = false;
         }
 
-        for (int channel = 0; channel < numChannels; ++channel)
+        for (int channel = first; channel < last; ++channel)
         {
             auto* channelData = buffer.getWritePointer(channel);
             channelData[i] = (1.0 - currentMix) * channelData[i] + currentMix * (settings.transposed ? filters[channel].processSampleTransposed(channelData[i])
                     : filters[channel].processSample(channelData[i]));
+        }
+
+        if (midSide)
+        {
+            float mid = buffer.getSample(0, i), side = buffer.getSample(1, i);
+            buffer.setSample(0, i, mid + side);
+            buffer.setSample(1, i, mid - side);
         }
 
 
