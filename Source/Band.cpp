@@ -18,6 +18,8 @@ void Band::initialize(int bandNum, juce::AudioProcessorValueTreeState& params)
 	threshold = params.getRawParameterValue("threshold" + number);
 	ratio = params.getRawParameterValue("ratio" + number);
     range = params.getRawParameterValue("range" + number);
+    attack = params.getRawParameterValue("attack" + number);
+    release = params.getRawParameterValue("release" + number);
 }
 
 juce::String Band::getNumberString(int bandNum) {
@@ -34,13 +36,13 @@ void Band::prepare(double newSampleRate)
     for (auto& detector : detectors)
         detector.reset();
 
-    envelope.prepare(currentSampleRate, 10.0, 100.0);
 
     rampMix.reset(currentSampleRate, 0.03);       // 30 ms
     auto start = readSettings();
     shapeInUse = start.shape;
     dynamicInUse = start.dynamic;
     channelsInUse = start.channel;
+    envelope.prepare(currentSampleRate, start.attack, start.release);
     rampMix.setCurrentAndTargetValue(start.on ? start.mix : 0.0);
 }
 
@@ -70,6 +72,8 @@ Band::Settings Band::readSettings() const
 	settings.threshold = threshold->load();
     settings.ratio = ratio->load();
     settings.range = range->load();
+    settings.attack = attack->load();
+    settings.release = release->load();
     return settings;
 }
 
@@ -122,6 +126,8 @@ void Band::updateSettings(const Settings& newSettings)
     rampLogFrequency.setTargetValue(targetLogFrequency);
     rampGain.setTargetValue(targetGain);
     rampLogQ.setTargetValue(targetLogQ);
+
+    envelope.setAttackRelease(settings.attack, settings.release);
 }
 
 void Band::processAudio(juce::AudioBuffer<float>& buffer, int numChannels)

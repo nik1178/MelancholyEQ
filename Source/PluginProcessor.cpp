@@ -85,6 +85,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout AudioPluginAudioProcessor::c
         layout.add(std::make_unique<juce::AudioParameterFloat>(
             juce::ParameterID{ "range" + number, 1 }, "Range" + number,
             juce::NormalisableRange<float>(-30.0f, 30.0f, 0.1f, 1.0f), -12.0f));
+
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{ "attack" + number, 1 }, "Attack" + number + " in ms",
+            juce::NormalisableRange<float>(1.0, 500.0f, 0.0f, 0.3f), 10.0f));
+
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{ "release" + number, 1 }, "Release" + number + " in ms",
+            juce::NormalisableRange<float>(10.0, 500.0f, 0.0f, 0.3f), 100.0f));
     }
 
     return layout;

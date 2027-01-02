@@ -11,7 +11,7 @@ public:
     // What the sliders say right now
     struct Settings
     {
-        double frequency = 1000.0, gain = 0.0, q = 1.0, glideMs = 30.0, mix = 1.0, threshold = 0.0, ratio = 1.0, range = 0.0;
+        double frequency = 1000.0, gain = 0.0, q = 1.0, glideMs = 30.0, mix = 1.0, threshold = 0.0, ratio = 1.0, range = 0.0, attack = 10.0, release = 100.0;
         bool on = false, fixedTime = true, matched = false, transposed = false, dynamic = false, solo = false;
         Shape shape = Shape::bell;
         Channels channel = Channels::stereo;
@@ -34,7 +34,7 @@ private:
     Settings settings;
     std::atomic<float>* on = nullptr, * solo = nullptr, * channel = nullptr, * frequency = nullptr, * gain = nullptr, * q = nullptr,
         * design = nullptr, * glide = nullptr, * glideMode = nullptr, * form = nullptr, * shape = nullptr,
-        * type = nullptr, * threshold = nullptr, * ratio = nullptr, * range = nullptr;
+        * type = nullptr, * threshold = nullptr, * ratio = nullptr, * range = nullptr, * attack = nullptr, * release = nullptr;
 
     // Where the glide is going, and where it is now
     double targetLogFrequency = 0.0, targetGain = 0.0, targetLogQ = 0.0;
